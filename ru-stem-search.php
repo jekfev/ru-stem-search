@@ -169,10 +169,8 @@ function sg_search_run($s, $per, $page) {
 	if (!$total) return [[], 0];
 	$ids = $wpdb->get_col($wpdb->prepare(
 		"SELECT post_id FROM $t WHERE MATCH(title, body) AGAINST(%s IN BOOLEAN MODE)
-		 ORDER BY (MATCH(title) AGAINST(%s IN BOOLEAN MODE) > 0) DESC,
-		          (MATCH(title) AGAINST(%s IN BOOLEAN MODE) * 3 + MATCH(title, body) AGAINST(%s IN BOOLEAN MODE))
-		          * (1 + 0.3 / (1 + TIMESTAMPDIFF(YEAR, post_date, NOW()))) DESC, post_date DESC
-		 LIMIT %d OFFSET %d", $q, $q, $q, $q, $per, max(0, ($page - 1) * $per)));
+		 ORDER BY (MATCH(title) AGAINST(%s IN BOOLEAN MODE) > 0) DESC, post_date DESC, post_id DESC
+		 LIMIT %d OFFSET %d", $q, $q, $per, max(0, ($page - 1) * $per)));
 	return [array_map('intval', $ids), $total];
 }
 
