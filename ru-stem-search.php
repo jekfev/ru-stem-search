@@ -3,10 +3,11 @@
  * Plugin Name: Russian Stem Search
  * Plugin URI:  https://github.com/jekfev/ru-stem-search
  * Description: Быстрый поиск WordPress по основам русских слов (стеммер Snowball) на полнотекстовом индексе MySQL. «Дорога», «дороги», «дорогу» дают один результат; заголовок весит больше текста.
- * Version:     1.0.0
+ * Version:     1.1.0
  * Requires at least: 5.0
  * Requires PHP: 7.1
- * Author:      jekfev
+ * Author:      Евгений Федь
+ * Author URI:  https://zhekasystema.ru/uslugi/sayty/
  * License:     GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: ru-stem-search
@@ -135,7 +136,8 @@ add_action('deleted_post', function ($id) { global $wpdb; $wpdb->delete(sg_searc
 /* ---------- Запрос ---------- */
 
 // Строка пользователя → выражение BOOLEAN MODE. $all=true — все слова обязательны.
-function sg_search_boolean($s, $all = true) {
+// $exact=true — те же слова без «*»: только сами основы («вод», но не «водител»); нужно для порядка выдачи.
+function sg_search_boolean($s, $all = true, $exact = false) {
 	$parts = [];
 	if (preg_match_all('/"([^"]+)"/u', $s, $m)) {
 		foreach ($m[1] as $ph) {
@@ -148,9 +150,10 @@ function sg_search_boolean($s, $all = true) {
 	// Snowball режет формы одного слова по-разному (урожай → урожа, урожая → урож): для длинных основ
 	// принимаем и основу без последней буквы — только как целое слово, чтобы не размывать поиск.
 	foreach (array_unique(sg_search_terms($s)) as $t) {
+		$star = $exact ? '' : '*';
 		if (preg_match('/^\d+ъ*$/u', $t))                          $alt = $t;          // числа (№ 125, 2024) — точно
-		elseif (mb_strlen($t) >= 5 && preg_match('/^[а-я]+$/u', $t)) $alt = '(' . $t . '* ' . mb_substr($t, 0, -1) . ')';
-		else                                                         $alt = $t . '*';
+		elseif (mb_strlen($t) >= 5 && preg_match('/^[а-я]+$/u', $t)) $alt = '(' . $t . $star . ' ' . mb_substr($t, 0, -1) . ')';
+		else                                                         $alt = $t . $star;
 		$parts[] = ($all ? '+' : '') . $alt;
 	}
 	return implode(' ', $parts);
@@ -169,8 +172,9 @@ function sg_search_run($s, $per, $page) {
 	if (!$total) return [[], 0];
 	$ids = $wpdb->get_col($wpdb->prepare(
 		"SELECT post_id FROM $t WHERE MATCH(title, body) AGAINST(%s IN BOOLEAN MODE)
-		 ORDER BY (MATCH(title) AGAINST(%s IN BOOLEAN MODE) > 0) DESC, post_date DESC, post_id DESC
-		 LIMIT %d OFFSET %d", $q, $q, $per, max(0, ($page - 1) * $per)));
+		 ORDER BY (MATCH(title) AGAINST(%s IN BOOLEAN MODE) > 0) DESC, (MATCH(title) AGAINST(%s IN BOOLEAN MODE) > 0) DESC,
+		 post_date DESC, post_id DESC
+		 LIMIT %d OFFSET %d", $q, sg_search_boolean($s, $all, true), $q, $per, max(0, ($page - 1) * $per)));
 	return [array_map('intval', $ids), $total];
 }
 
